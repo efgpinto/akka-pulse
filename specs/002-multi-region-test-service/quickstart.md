@@ -166,6 +166,17 @@ akka routes create pulse-core-<region> --hostname <generated hostname in that re
   --path /=pulse-core --region <region>
 ```
 
+The original route stays global and syncs to the new region as `NotConfigured`. Make it regional
+in its own region, then delete the copy that `--force-regional` leaves in the new region:
+
+```shell
+akka routes update pulse-core -f <route file> --region <first region> --force-regional
+akka routes delete pulse-core --region <new region>
+```
+
+`deploy/multi-region/project.yaml` declares the resulting layout: one regional route per region
+and hostname, each with a `/pulse/sse` rule that sets `allowStreaming`.
+
 Under `request-region`, first writes to new entities fail for minutes after a deploy, restart or
 region add. Wait for them to settle before measuring:
 

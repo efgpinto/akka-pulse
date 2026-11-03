@@ -1,0 +1,254 @@
+# Akka project descriptor for eduardo-multi-region on stage (spec 002).
+# Derived from `akka project export`. Project apply only upserts declared resources; it does
+# not delete undeclared ones.
+#
+# Routes are regional: each region has its own generated hostname, so each route is declared
+# with metadata.region and serves only the hostname of that region. A global route would sync
+# to the other region as NotConfigured, because its host belongs to the first region.
+#
+# /pulse/sse has its own rule with allowStreaming in every region. Without it the ingress ends
+# SSE streams after 60 seconds; with it the limit is 30 minutes. Every other path keeps the
+# 60-second limit.
+#
+# pulse-core uses the request-region primary selection mode. To test another mode, apply one
+# of the pulse-core-*.yaml service descriptors in this directory.
+#
+# Image tags are pinned; update them when deploying a new build.
+#
+# Apply:
+#   akka project apply -f deploy/multi-region/project.yaml
+metadata:
+  name: eduardo-multi-region
+resource: Project
+resourceVersion: v1
+spec:
+  description: Multi-region probes for akka-pulse (spec 002)
+  organization: lightbend-eng
+  regions:
+  - aws-us-east-2
+  - gcp-us-east1
+---
+metadata:
+  name: pulse-core
+resource: Service
+resourceVersion: v1
+spec:
+  image: docker.io/efgpinto/pulse-core:sse-timeout-1
+  replication:
+    mode: replicated-read
+    replicatedRead:
+      primarySelectionMode: request-region
+  resources:
+    autoscaling:
+      minInstances: 2
+    instanceType: g1.general.x-small
+    runtime:
+      mode: embedded
+  workloadIdentity: {}
+---
+metadata:
+  name: pulse-peer
+resource: Service
+resourceVersion: v1
+spec:
+  image: docker.io/efgpinto/pulse-peer:mr-probe-1
+  resources:
+    autoscaling:
+      minInstances: 1
+    instanceType: g1.general.x-small
+    runtime:
+      mode: embedded
+  workloadIdentity: {}
+---
+metadata:
+  name: pulse-core
+  region: aws-us-east-2
+resource: Route
+resourceVersion: v1
+spec:
+  host: frosty-violet-2588.aws-us-east-2.apps.akka.st
+  routes:
+  - name: pulse-core
+    prefix: /
+    route:
+      service: pulse-core
+  - name: pulse-core-sse
+    prefix: /pulse/sse
+    allowStreaming: true
+    route:
+      service: pulse-core
+  tls: {}
+---
+metadata:
+  name: pulse-core-gcp
+  region: gcp-us-east1
+resource: Route
+resourceVersion: v1
+spec:
+  host: frosty-violet-2588.gcp-us-east1.apps.akka.st
+  routes:
+  - prefix: /
+    route:
+      service: pulse-core
+  - name: pulse-core-sse
+    prefix: /pulse/sse
+    allowStreaming: true
+    route:
+      service: pulse-core
+  tls: {}
+---
+metadata:
+  name: pulse-peer
+  region: aws-us-east-2
+resource: Route
+resourceVersion: v1
+spec:
+  host: solitary-breeze-7176.aws-us-east-2.apps.akka.st
+  routes:
+  - name: pulse-peer
+    prefix: /
+    route:
+      service: pulse-peer
+  tls: {}
+---
+metadata:
+  name: pulse-peer-gcp
+  region: gcp-us-east1
+resource: Route
+resourceVersion: v1
+spec:
+  host: solitary-breeze-7176.gcp-us-east1.apps.akka.st
+  routes:
+  - prefix: /
+    route:
+      service: pulse-peer
+  tls: {}
+---
+resource: Observability
+resourceVersion: v2
+spec:
+  exporters:
+  - kalixConsole: {}
+---
+# Exported as is. Project egress rules extend the platform baseline outbound allow-list.
+resource: NetworkPolicy
+resourceVersion: v1
+spec:
+  egress:
+  - ports:
+    - port: 2552
+      protocol: TCP
+    - port: 8558
+      protocol: TCP
+    - port: 8013
+      protocol: TCP
+    - port: 22
+      protocol: TCP
+    - port: 25
+      protocol: TCP
+    - port: 53
+      protocol: UDP
+    - port: 80
+      protocol: TCP
+    - port: 443
+      protocol: TCP
+    - port: 465
+      protocol: TCP
+    - port: 587
+      protocol: TCP
+    - port: 853
+      protocol: TCP
+    - port: 1024
+      protocol: TCP
+    - port: 1025
+      protocol: TCP
+    - port: 1026
+      protocol: TCP
+    - port: 1433
+      protocol: TCP
+    - port: 1521
+      protocol: TCP
+    - port: 1883
+      protocol: TCP
+    - port: 2525
+      protocol: TCP
+    - port: 3306
+      protocol: TCP
+    - port: 4222
+      protocol: TCP
+    - port: 4317
+      protocol: TCP
+    - port: 4318
+      protocol: TCP
+    - port: 5432
+      protocol: TCP
+    - port: 5433
+      protocol: TCP
+    - port: 5671
+      protocol: TCP
+    - port: 6380
+      protocol: TCP
+    - port: 8000
+      protocol: TCP
+    - port: 8060
+      protocol: TCP
+    - port: 8080
+      protocol: TCP
+    - port: 8086
+      protocol: TCP
+    - port: 8088
+      protocol: TCP
+    - port: 8090
+      protocol: TCP
+    - port: 9042
+      protocol: TCP
+    - port: 9091
+      protocol: TCP
+    - port: 9092
+      protocol: TCP
+    - port: 9093
+      protocol: TCP
+    - port: 9096
+      protocol: TCP
+    - port: 9196
+      protocol: TCP
+    - port: 9200
+      protocol: TCP
+    - port: 10255
+      protocol: TCP
+    - port: 12976
+      protocol: TCP
+    - port: 15010
+      protocol: TCP
+    - port: 15011
+      protocol: TCP
+    - port: 15012
+      protocol: TCP
+    - port: 15014
+      protocol: TCP
+    - port: 15017
+      protocol: TCP
+    - port: 15020
+      protocol: TCP
+    - port: 15021
+      protocol: TCP
+    - port: 15029
+      protocol: TCP
+    - port: 15030
+      protocol: TCP
+    - port: 15031
+      protocol: TCP
+    - port: 15032
+      protocol: TCP
+    - port: 15090
+      protocol: TCP
+    - port: 15443
+      protocol: TCP
+    - port: 27017
+      protocol: TCP
+    - port: 8443
+      protocol: TCP
+    - port: 445
+      protocol: TCP
+    - port: 139
+      protocol: TCP
