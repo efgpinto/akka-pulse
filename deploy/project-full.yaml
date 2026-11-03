@@ -86,11 +86,20 @@ resourceVersion: v1
 spec:
   host: quiet-rain-1815.aws-us-east-2.apps.akka.dev
   routes:
-  # enableWebSockets is required for the WebSocket probes under /pulse/ws (without it the
-  # platform answers 403). It downgrades this route to HTTP/1.1, which is acceptable for a
-  # synthetic test service; a production service should put WebSockets on a separate route.
+  # General rule: HTTP/2 to the service and a 60-second limit for the complete response.
   - prefix: /
+    route:
+      service: pulse-core
+  # enableWebSockets is required for the WebSocket probes (without it the platform answers
+  # 403). It downgrades the rule to HTTP/1.1, so it covers only /pulse/ws.
+  - prefix: /pulse/ws
     enableWebSockets: true
+    route:
+      service: pulse-core
+  # allowStreaming raises the limit to 30 minutes for the SSE probes. Without it the ingress
+  # ends SSE streams after 60 seconds.
+  - prefix: /pulse/sse
+    allowStreaming: true
     route:
       service: pulse-core
   tls: {}
