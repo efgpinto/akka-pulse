@@ -32,6 +32,7 @@ itself one of the platform features under test.
 | SyntheticRecordStreamProducer | Consumer + Service Stream | Publish record events cross-service (`synthetic-records`) |
 | InternalPingEndpoint | HTTP Endpoint | ACL-restricted target, callable only by pulse-peer |
 | EgressProbeEndpoint | HTTP Endpoint | Outbound connectivity probe for egress network policy validation |
+| OomProbeEndpoint | HTTP Endpoint | Fills the heap to trigger a JVM OutOfMemoryError, for OOM detection tests |
 | WebSocketEndpoint | HTTP Endpoint (WebSocket) | Echo and ticker WebSocket flows plus per-instance connection stats, for connection capacity tests |
 
 pulse-peer components: shared health check (from pulse-common), `StreamProbeConsumer` +
@@ -186,6 +187,17 @@ curl "http://localhost:9000/pulse/probes/egress?port=666"
 
 # Arbitrary target
 curl "http://localhost:9000/pulse/probes/egress?host=example.com&port=8080&path=/status"
+```
+
+### OOM Probe
+
+Destructive. Fills the heap until `java.lang.OutOfMemoryError: Java heap space`. With the
+platform's `-XX:+ExitOnOutOfMemoryError` the JVM exits and the container restarts. The 202
+response reports the instance and the JVM arguments. Detection channels and results in
+[docs/oom-detection.md](docs/oom-detection.md).
+
+```shell
+curl -X POST http://localhost:9000/pulse/probes/oom
 ```
 
 ### WebSocket Probes
