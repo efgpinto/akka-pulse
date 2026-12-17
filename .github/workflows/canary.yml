@@ -11,9 +11,17 @@ name: Canary release
 # Reject the `promote` approval to roll back.
 #
 # Configuration (repository or environment level):
-#   secrets: AKKA_TOKEN, AKKA_PROJECT_ID, AKKA_API_HOST (optional), DOCKERHUB_TOKEN, AKKA_REPO_URL
-#   vars:    DOCKERHUB_USERNAME, AKKA_PRIMARY_REGION, AKKA_REGIONS (space separated),
-#            AKKA_CANARY_REGION
+#   secrets: AKKA_ORG_ID, AKKA_PROJECT_ID, AKKA_API_HOST (optional), DOCKERHUB_TOKEN, AKKA_REPO_URL
+#   vars:    AKKA_IDENTITY_PROVIDER, DOCKERHUB_USERNAME, AKKA_PRIMARY_REGION,
+#            AKKA_REGIONS (space separated), AKKA_CANARY_REGION
+#
+# Authentication: workload identity. GitHub issues a short-lived OIDC token and Akka trusts it
+# through the identity provider AKKA_IDENTITY_PROVIDER of the organization AKKA_ORG_ID. No Akka
+# token is stored in GitHub. One-time setup by an organization admin:
+#   akka organizations identity-providers add oauth <name> --organization <org> \
+#     --issuer https://token.actions.githubusercontent.com --claim-mapping repository=repository
+#   akka roles add-binding --identity-provider <name> --identity-provider-org <org> \
+#     --workload-identity-claim repository=<owner>/<repo> --role developer
 
 on:
   push:
@@ -28,6 +36,10 @@ on:
 concurrency:
   group: canary-release
   cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # OIDC token for Akka workload identity
 
 env:
   SERVICE: pulse-core
@@ -83,9 +95,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: akka/setup-akka-cli-action@v1
+      - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
+          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Check that no canary is open and all regions are Ready
@@ -97,9 +110,10 @@ jobs:
     environment: canary        # approval 1: start the canary
     steps:
       - uses: actions/checkout@v4
-      - uses: akka/setup-akka-cli-action@v1
+      - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
+          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Make the service regional (from the primary region)
@@ -115,9 +129,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: akka/setup-akka-cli-action@v1
+      - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
+          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Health checks in all regions
@@ -129,9 +144,10 @@ jobs:
     environment: promote       # approval 2: approve to promote, reject to roll back
     steps:
       - uses: actions/checkout@v4
-      - uses: akka/setup-akka-cli-action@v1
+      - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
+          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Make the service global with the new version
@@ -149,9 +165,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: akka/setup-akka-cli-action@v1
+      - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
+          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Make the service global with the version of the primary region
