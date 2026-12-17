@@ -26,6 +26,8 @@ public class SyntheticRecordStreamProducer extends Consumer {
           .produce(new PulseStreamEvent.RecordCreated(created.name(), created.value(), created.createdAt()));
       case RecordUpdated updated -> effects()
           .produce(new PulseStreamEvent.RecordUpdated(updated.value(), updated.version(), updated.updatedAt()));
+      case com.example.domain.SyntheticRecordEvent.RecordArchived archived -> effects().ignore();
+      case com.example.domain.SyntheticRecordEvent.RecordRestored restored -> effects().ignore();
     };
   }
 }

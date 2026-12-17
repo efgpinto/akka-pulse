@@ -23,6 +23,7 @@ public class SyntheticWorkflow extends Workflow<SyntheticWorkflowState> {
     return WorkflowSettings.builder()
         .defaultStepTimeout(ofSeconds(60))
         .stepTimeout(SyntheticWorkflow::persistStep, ofSeconds(310))
+        .stepTimeout(SyntheticWorkflow::auditStep, ofSeconds(310))
         .stepRecovery(
             SyntheticWorkflow::persistStep,
             RecoverStrategy.maxRetries(1).failoverTo(SyntheticWorkflow::compensateStep))
@@ -44,6 +45,19 @@ public class SyntheticWorkflow extends Workflow<SyntheticWorkflowState> {
     return effects()
         .updateState(state)
         .transitionTo(SyntheticWorkflow::validateStep)
+        .thenReply(Done.getInstance());
+  }
+
+  public Effect<Done> resume() {
+    if (currentState() == null) {
+      return effects().error("Workflow not found");
+    }
+    if (!"WAITING".equals(currentState().status())) {
+      return effects().error("Workflow is not waiting");
+    }
+    return effects()
+        .updateState(currentState().withStatus("RESUMED"))
+        .transitionTo(SyntheticWorkflow::auditStep)
         .thenReply(Done.getInstance());
   }
 
@@ -82,8 +96,36 @@ public class SyntheticWorkflow extends Workflow<SyntheticWorkflowState> {
         .method(SyntheticEntryEntity::set)
         .invoke(new SyntheticEntryEntity.SetCommand("workflow-result:" + state.input(), 0));
 
+    if ("wait".equals(state.input())) {
+      return stepEffects()
+          .updateState(state.withStatus("WAITING"))
+          .thenPause();
+    }
+
     return stepEffects()
         .updateState(state.withStatus("COMPLETED"))
+        .thenEnd();
+  }
+
+  @StepName("audit")
+  private StepEffect auditStep() {
+    var state = currentState();
+    if (state.delaySeconds() > 0) {
+      try {
+        Thread.sleep(state.delaySeconds() * 1000L);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
+    return stepEffects()
+        .updateState(state.audited("audited-by-v5"))
+        .thenEnd();
+  }
+
+  @StepName("finish")
+  private StepEffect finishStep() {
+    return stepEffects()
+        .updateState(currentState().withStatus("COMPLETED"))
         .thenEnd();
   }
 

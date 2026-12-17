@@ -37,6 +37,10 @@ public class SyntheticTopicProducer extends Consumer {
           new SyntheticTopicMessage(recordId, "record-created", created.value(), originRegion);
       case RecordUpdated updated ->
           new SyntheticTopicMessage(recordId, "record-updated", updated.value(), originRegion);
+      case com.example.domain.SyntheticRecordEvent.RecordArchived archived ->
+          new SyntheticTopicMessage(recordId, "record-archived", "", originRegion);
+      case com.example.domain.SyntheticRecordEvent.RecordRestored restored ->
+          new SyntheticTopicMessage(recordId, "record-restored", "", originRegion);
     };
 
     var metadata = Metadata.EMPTY

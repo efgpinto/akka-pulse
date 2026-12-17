@@ -59,6 +59,20 @@ public class PulseEndpoint {
         .invoke(command);
   }
 
+  @Post("/ese/{recordId}/archive")
+  public SyntheticRecord archiveRecord(String recordId) {
+    return componentClient.forEventSourcedEntity(recordId)
+        .method(SyntheticRecordEntity::archive)
+        .invoke();
+  }
+
+  @Post("/ese/{recordId}/restore")
+  public SyntheticRecord restoreRecord(String recordId) {
+    return componentClient.forEventSourcedEntity(recordId)
+        .method(SyntheticRecordEntity::restore)
+        .invoke();
+  }
+
   @Get("/ese/{recordId}")
   public SyntheticRecord getRecord(String recordId) {
     return componentClient.forEventSourcedEntity(recordId)
@@ -138,6 +152,22 @@ public class PulseEndpoint {
         .deferred();
     timerScheduler.createSingleTimer(timerId, Duration.ofSeconds(request.delaySeconds()), deferred);
     return new TimerScheduledResponse(timerId, request.delaySeconds());
+  }
+
+  @Post("/timers/{timerId}/schedule-v2")
+  public TimerScheduledResponse scheduleTimerV2(String timerId, ScheduleTimerRequest request) {
+    var deferred = componentClient.forTimedAction()
+        .method(SyntheticTimedAction::executeV2)
+        .deferred();
+    timerScheduler.createSingleTimer(timerId, Duration.ofSeconds(request.delaySeconds()), deferred);
+    return new TimerScheduledResponse(timerId, request.delaySeconds());
+  }
+
+  @Get("/view2/count-by-status/{status}")
+  public long countByStatus(String status) {
+    return componentClient.forView()
+        .method(com.example.application.SyntheticRecordStatusView::countByStatus)
+        .invoke(status).total();
   }
 
   @Get("/timers/{timerId}")

@@ -14,6 +14,13 @@ public class SyntheticTimedAction extends TimedAction {
     this.componentClient = componentClient;
   }
 
+  public Effect executeV2() {
+    componentClient.forKeyValueEntity("timer-counter-v2")
+        .method(ConsumerCounterEntity::increment)
+        .invoke(new ConsumerCounterEntity.IncrementCommand("timer-fired-v2"));
+    return effects().done();
+  }
+
   public Effect execute() {
     componentClient.forKeyValueEntity("timer-counter")
         .method(ConsumerCounterEntity::increment)

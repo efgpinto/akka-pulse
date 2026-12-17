@@ -45,7 +45,7 @@ public class SyntheticRecordViewIntegrationTest extends TestKitSupport {
   public void viewReflectsUpdatedEvents() {
     var events = testKit.getEventSourcedEntityIncomingMessages(SyntheticRecordEntity.class);
     events.publish(new RecordCreated("update-test", "initial", Instant.now()), "record-2");
-    events.publish(new RecordUpdated("updated-value", 2, Instant.now()), "record-2");
+    events.publish(new RecordUpdated("updated-value", 2, Instant.now(), null), "record-2");
 
     Awaitility.await()
         .atMost(10, TimeUnit.SECONDS)

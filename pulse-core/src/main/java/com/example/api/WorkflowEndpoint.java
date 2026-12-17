@@ -28,6 +28,14 @@ public class WorkflowEndpoint {
     return HttpResponses.created(workflowId);
   }
 
+  @Post("/{workflowId}/resume")
+  public HttpResponse resumeWorkflow(String workflowId) {
+    componentClient.forWorkflow(workflowId)
+        .method(SyntheticWorkflow::resume)
+        .invoke();
+    return HttpResponses.ok();
+  }
+
   @Get("/{workflowId}")
   public SyntheticWorkflowState getWorkflowStatus(String workflowId) {
     return componentClient.forWorkflow(workflowId)

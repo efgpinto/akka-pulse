@@ -22,6 +22,8 @@ public class SyntheticEventConsumer extends Consumer {
     String eventType = switch (event) {
       case RecordCreated ignored -> "record-created";
       case RecordUpdated ignored -> "record-updated";
+      case com.example.domain.SyntheticRecordEvent.RecordArchived ignored -> "record-archived";
+      case com.example.domain.SyntheticRecordEvent.RecordRestored ignored -> "record-restored";
     };
 
     componentClient.forKeyValueEntity("synthetic-record-counter")

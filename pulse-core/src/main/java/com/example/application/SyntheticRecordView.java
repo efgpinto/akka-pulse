@@ -6,6 +6,8 @@ import akka.javasdk.annotations.Query;
 import akka.javasdk.view.TableUpdater;
 import akka.javasdk.view.View;
 import com.example.domain.SyntheticRecordEvent;
+import com.example.domain.SyntheticRecordEvent.RecordArchived;
+import com.example.domain.SyntheticRecordEvent.RecordRestored;
 import com.example.domain.SyntheticRecordEvent.RecordCreated;
 import com.example.domain.SyntheticRecordEvent.RecordUpdated;
 
@@ -14,9 +16,9 @@ import java.util.List;
 @Component(id = "synthetic-record-view")
 public class SyntheticRecordView extends View {
 
-  public record SyntheticRecordEntry(String recordId, String name, String value, String status) {
-    public SyntheticRecordEntry withValue(String newValue) {
-      return new SyntheticRecordEntry(recordId, name, newValue, "UPDATED");
+  public record SyntheticRecordEntry(String recordId, String name, String value, String status, String note) {
+    public SyntheticRecordEntry withValue(String newValue, String note) {
+      return new SyntheticRecordEntry(recordId, name, newValue, "UPDATED", note == null ? "" : note);
     }
   }
   public record SyntheticRecordEntries(List<SyntheticRecordEntry> entries) {}
@@ -28,9 +30,13 @@ public class SyntheticRecordView extends View {
       var entityId = updateContext().eventSubject().orElse("");
       return switch (event) {
         case RecordCreated created -> effects()
-            .updateRow(new SyntheticRecordEntry(entityId, created.name(), created.value(), "CREATED"));
+            .updateRow(new SyntheticRecordEntry(entityId, created.name(), created.value(), "CREATED", ""));
         case RecordUpdated updated -> effects()
-            .updateRow(rowState().withValue(updated.value()));
+            .updateRow(rowState().withValue(updated.value(), updated.note()));
+        case RecordArchived archived -> effects()
+            .updateRow(new SyntheticRecordEntry(rowState().recordId(), rowState().name(), rowState().value(), "ARCHIVED", rowState().note()));
+        case RecordRestored restored -> effects()
+            .updateRow(new SyntheticRecordEntry(rowState().recordId(), rowState().name(), rowState().value(), "RESTORED", rowState().note()));
       };
     }
   }

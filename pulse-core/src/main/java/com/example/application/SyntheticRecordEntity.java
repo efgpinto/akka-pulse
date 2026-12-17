@@ -5,6 +5,8 @@ import akka.javasdk.eventsourcedentity.EventSourcedEntity;
 import akka.javasdk.eventsourcedentity.EventSourcedEntityContext;
 import com.example.domain.SyntheticRecord;
 import com.example.domain.SyntheticRecordEvent;
+import com.example.domain.SyntheticRecordEvent.RecordArchived;
+import com.example.domain.SyntheticRecordEvent.RecordRestored;
 import com.example.domain.SyntheticRecordEvent.RecordCreated;
 import com.example.domain.SyntheticRecordEvent.RecordUpdated;
 
@@ -51,8 +53,22 @@ public class SyntheticRecordEntity extends EventSourcedEntity<SyntheticRecord, S
     if (command.delaySeconds() > 0) {
       sleep(command.delaySeconds());
     }
-    var event = new RecordUpdated(command.value(), currentState().version() + 1, Instant.now());
+    var event = new RecordUpdated(command.value(), currentState().version() + 1, Instant.now(), "written-by-v2");
     return effects().persist(event).thenReply(state -> state);
+  }
+
+  public Effect<SyntheticRecord> archive() {
+    if (currentState() == null) {
+      return effects().error("Record does not exist");
+    }
+    return effects().persist(new RecordArchived(Instant.now())).thenReply(state -> state);
+  }
+
+  public Effect<SyntheticRecord> restore() {
+    if (currentState() == null) {
+      return effects().error("Record does not exist");
+    }
+    return effects().persist(new RecordRestored(Instant.now())).thenReply(state -> state);
   }
 
   public Effect<SyntheticRecord> get() {
@@ -68,7 +84,9 @@ public class SyntheticRecordEntity extends EventSourcedEntity<SyntheticRecord, S
       case RecordCreated created ->
           SyntheticRecord.create(entityId, created.name(), created.value(), created.createdAt());
       case RecordUpdated updated ->
-          currentState().withValue(updated.value(), updated.updatedAt());
+          currentState().withValue(updated.value(), updated.updatedAt(), updated.note());
+      case RecordArchived archived -> currentState().archived(archived.archivedAt());
+      case RecordRestored restored -> currentState().restored(restored.restoredAt());
     };
   }
 
