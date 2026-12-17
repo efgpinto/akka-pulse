@@ -433,3 +433,19 @@ akka service undeploy pulse-peer                 # tear the peer down outside s2
 ```
 
 Update the `<image-tag>` placeholders in the descriptor to the tags produced by the build.
+
+### Canary release (multi-region)
+
+`.github/workflows/canary.yml` releases pulse-core to one region first and to all regions after
+approval. Start it with a `canary-*` tag or by hand.
+
+1. `build`: tests, image, push to Docker Hub.
+2. `preflight`: all regions are `Ready` and run the same image.
+3. `canary` (approval, environment `canary`): the service becomes a regional resource and the
+   canary region gets the new image.
+4. `verify`: health checks in all regions. The canary region must report the new version.
+5. `promote` (approval, environment `promote`): the service becomes global with the new image.
+   Reject this approval to roll back to the image of the primary region.
+
+Each deploy step applies a project descriptor built from `deploy/canary/pulse-core.yaml`
+(`.github/scripts/canary.sh`). Required secrets and variables are listed in the workflow file.
