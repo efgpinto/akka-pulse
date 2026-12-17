@@ -15,7 +15,9 @@ name: Canary release
 #   vars:    AKKA_IDENTITY_PROVIDER, DOCKERHUB_USERNAME, AKKA_PRIMARY_REGION,
 #            AKKA_REGIONS (space separated), AKKA_CANARY_REGION
 #
-# Authentication: workload identity. GitHub issues a short-lived OIDC token and Akka trusts it
+# Authentication: a service token in secret AKKA_TOKEN (`akka project token create`), or
+# workload identity when AKKA_TOKEN is not set.
+# Workload identity: GitHub issues a short-lived OIDC token and Akka trusts it
 # through the identity provider AKKA_IDENTITY_PROVIDER of the organization AKKA_ORG_ID. No Akka
 # token is stored in GitHub. One-time setup by an organization admin:
 #   akka organizations identity-providers add oauth <name> --organization <org> \
@@ -97,8 +99,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
-          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
+          # Workload identity is used when AKKA_TOKEN is not set.
+          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_TOKEN == '' && secrets.AKKA_ORG_ID || '' }}
+          oauth-provider-name: ${{ secrets.AKKA_TOKEN == '' && vars.AKKA_IDENTITY_PROVIDER || '' }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Check that no canary is open and all regions are Ready
@@ -112,8 +116,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
-          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
+          # Workload identity is used when AKKA_TOKEN is not set.
+          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_TOKEN == '' && secrets.AKKA_ORG_ID || '' }}
+          oauth-provider-name: ${{ secrets.AKKA_TOKEN == '' && vars.AKKA_IDENTITY_PROVIDER || '' }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Make the service regional (from the primary region)
@@ -131,8 +137,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
-          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
+          # Workload identity is used when AKKA_TOKEN is not set.
+          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_TOKEN == '' && secrets.AKKA_ORG_ID || '' }}
+          oauth-provider-name: ${{ secrets.AKKA_TOKEN == '' && vars.AKKA_IDENTITY_PROVIDER || '' }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Health checks in all regions
@@ -146,8 +154,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
-          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
+          # Workload identity is used when AKKA_TOKEN is not set.
+          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_TOKEN == '' && secrets.AKKA_ORG_ID || '' }}
+          oauth-provider-name: ${{ secrets.AKKA_TOKEN == '' && vars.AKKA_IDENTITY_PROVIDER || '' }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Make the service global with the new version
@@ -167,8 +177,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: akka/setup-akka-cli-action@v1.1.0
         with:
-          oauth-provider-organization-id: ${{ secrets.AKKA_ORG_ID }}
-          oauth-provider-name: ${{ vars.AKKA_IDENTITY_PROVIDER }}
+          # Workload identity is used when AKKA_TOKEN is not set.
+          token: ${{ secrets.AKKA_TOKEN }}
+          oauth-provider-organization-id: ${{ secrets.AKKA_TOKEN == '' && secrets.AKKA_ORG_ID || '' }}
+          oauth-provider-name: ${{ secrets.AKKA_TOKEN == '' && vars.AKKA_IDENTITY_PROVIDER || '' }}
           project-id: ${{ secrets.AKKA_PROJECT_ID }}
           api-server-host: ${{ secrets.AKKA_API_HOST }}
       - name: Make the service global with the version of the primary region
