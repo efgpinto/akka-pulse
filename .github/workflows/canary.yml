@@ -1,0 +1,161 @@
+name: Canary release
+
+# Releases pulse-core to one region first (canary), then to all regions.
+#
+#   build -> preflight -> canary (approval) -> verify -> promote (approval)
+#                                                     -> rollback (when promote is rejected
+#                                                        or a check fails)
+#
+# Start: push a tag `canary-*`, or run the workflow by hand.
+# Approvals: required reviewers on the environments `canary` and `promote`.
+# Reject the `promote` approval to roll back.
+#
+# Configuration (repository or environment level):
+#   secrets: AKKA_TOKEN, AKKA_PROJECT_ID, AKKA_API_HOST (optional), DOCKERHUB_TOKEN, AKKA_REPO_URL
+#   vars:    DOCKERHUB_USERNAME, AKKA_PRIMARY_REGION, AKKA_REGIONS (space separated),
+#            AKKA_CANARY_REGION
+
+on:
+  push:
+    tags: ['canary-*']
+  workflow_dispatch:
+    inputs:
+      canary_region:
+        description: Region that gets the new version first (default from AKKA_CANARY_REGION)
+        required: false
+
+# One release at a time. A second run waits.
+concurrency:
+  group: canary-release
+  cancel-in-progress: false
+
+env:
+  SERVICE: pulse-core
+  PRIMARY_REGION: ${{ vars.AKKA_PRIMARY_REGION }}
+  REGIONS: ${{ vars.AKKA_REGIONS }}
+  CANARY_REGION: ${{ inputs.canary_region || vars.AKKA_CANARY_REGION }}
+  AKKA_DISABLE_PROMPTS: "true"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Configure Akka repository
+        uses: ./.github/actions/configure-akka-repo
+        with:
+          akka-repo-url: ${{ secrets.AKKA_REPO_URL }}
+
+      - name: Image name
+        id: meta
+        run: |
+          version=${GITHUB_SHA::7}
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=docker.io/${{ vars.DOCKERHUB_USERNAME }}/pulse-core:$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build and test
+        run: mvn -B clean install -Ddocker.tag=${{ steps.meta.outputs.version }}
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push image
+        run: |
+          docker tag pulse-core:${{ steps.meta.outputs.version }} ${{ steps.meta.outputs.image }}
+          docker push ${{ steps.meta.outputs.image }}
+
+  preflight:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: akka/setup-akka-cli-action@v1
+        with:
+          token: ${{ secrets.AKKA_TOKEN }}
+          project-id: ${{ secrets.AKKA_PROJECT_ID }}
+          api-server-host: ${{ secrets.AKKA_API_HOST }}
+      - name: Check that no canary is open and all regions are Ready
+        run: .github/scripts/canary.sh preflight | tee -a "$GITHUB_STEP_SUMMARY"
+
+  canary:
+    needs: [build, preflight]
+    runs-on: ubuntu-latest
+    environment: canary        # approval 1: start the canary
+    steps:
+      - uses: actions/checkout@v4
+      - uses: akka/setup-akka-cli-action@v1
+        with:
+          token: ${{ secrets.AKKA_TOKEN }}
+          project-id: ${{ secrets.AKKA_PROJECT_ID }}
+          api-server-host: ${{ secrets.AKKA_API_HOST }}
+      - name: Make the service regional (from the primary region)
+        run: .github/scripts/canary.sh to-regional
+      - name: Deploy the new version to the canary region
+        run: .github/scripts/canary.sh canary "${{ needs.build.outputs.image }}" "${{ needs.build.outputs.version }}"
+      - name: Summary
+        if: always()
+        run: .github/scripts/canary.sh summary >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: [build, canary]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: akka/setup-akka-cli-action@v1
+        with:
+          token: ${{ secrets.AKKA_TOKEN }}
+          project-id: ${{ secrets.AKKA_PROJECT_ID }}
+          api-server-host: ${{ secrets.AKKA_API_HOST }}
+      - name: Health checks in all regions
+        run: .github/scripts/canary.sh verify "${{ needs.build.outputs.version }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    needs: [build, verify]
+    runs-on: ubuntu-latest
+    environment: promote       # approval 2: approve to promote, reject to roll back
+    steps:
+      - uses: actions/checkout@v4
+      - uses: akka/setup-akka-cli-action@v1
+        with:
+          token: ${{ secrets.AKKA_TOKEN }}
+          project-id: ${{ secrets.AKKA_PROJECT_ID }}
+          api-server-host: ${{ secrets.AKKA_API_HOST }}
+      - name: Make the service global with the new version
+        run: .github/scripts/canary.sh promote "${{ needs.build.outputs.image }}" "${{ needs.build.outputs.version }}"
+      - name: Summary
+        if: always()
+        run: .github/scripts/canary.sh summary >> "$GITHUB_STEP_SUMMARY"
+
+  rollback:
+    # Runs when the canary started and then a check failed or the promotion was rejected or failed.
+    needs: [canary, verify, promote]
+    if: >-
+      always() && needs.canary.result != 'skipped' && needs.canary.result != 'cancelled' &&
+      (needs.canary.result == 'failure' || needs.verify.result == 'failure' || needs.promote.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: akka/setup-akka-cli-action@v1
+        with:
+          token: ${{ secrets.AKKA_TOKEN }}
+          project-id: ${{ secrets.AKKA_PROJECT_ID }}
+          api-server-host: ${{ secrets.AKKA_API_HOST }}
+      - name: Make the service global with the version of the primary region
+        run: .github/scripts/canary.sh rollback
+      - name: Summary
+        if: always()
+        run: .github/scripts/canary.sh summary >> "$GITHUB_STEP_SUMMARY"

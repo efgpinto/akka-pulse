@@ -1,0 +1,23 @@
+# Service descriptor template for the canary pipeline (.github/workflows/canary.yml).
+# ${IMAGE} and ${VERSION} are replaced by .github/scripts/canary.sh.
+# The pipeline adds metadata.region for a regional (canary) deploy and leaves it out for a
+# global deploy.
+metadata:
+  name: pulse-core
+resource: Service
+resourceVersion: v1
+spec:
+  image: ${IMAGE}
+  env:
+  - name: PULSE_VERSION
+    value: "${VERSION}"
+  replication:
+    mode: replicated-read
+    replicatedRead:
+      primarySelectionMode: request-region
+  resources:
+    autoscaling:
+      minInstances: 2
+    instanceType: g1.general.x-small
+    runtime:
+      mode: embedded
